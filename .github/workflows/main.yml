@@ -1,0 +1,38 @@
+name: Build APK RIDEA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm install
+      - name: Salin library dan font (agar jalan offline)
+        run: |
+          mkdir -p www/fonts
+          cp node_modules/xlsx/dist/xlsx.full.min.js www/
+          cp node_modules/jspdf/dist/jspdf.umd.min.js www/
+          cp node_modules/pdfjs-dist/build/pdf.min.js node_modules/pdfjs-dist/build/pdf.worker.min.js www/
+          cp node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js www/
+          for w in 400 600 700 800; do cp node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-$w-normal.woff2 www/fonts/; done
+      - run: npx cap add android
+      - name: Set nama aplikasi menjadi RIDEA
+        run: sed -i 's|<string name="app_name">.*</string>|<string name="app_name">RIDEA</string>|; s|<string name="title_activity_main">.*</string>|<string name="title_activity_main">RIDEA</string>|' android/app/src/main/res/values/strings.xml
+      - name: Izin notifikasi
+        run: sed -i 's#</manifest>#    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n</manifest>#' android/app/src/main/AndroidManifest.xml
+      - name: Buat ikon dan splash RIDEA
+        continue-on-error: true
+        run: npx --yes @capacitor/assets generate --android
+      - run: npx cap sync android
+      - name: Build APK
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ridea-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
